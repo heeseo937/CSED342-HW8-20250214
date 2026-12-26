@@ -6,9 +6,9 @@ from dataclasses import dataclass
 class GPTConfig:
     vocab_size: int = 512
     block_size: int = 128
-    n_layer: int = 6
+    n_layer: int = 7
     n_head: int = 8
-    n_embd: int = 256
+    n_embd: int = 240
     dropout: float = 0.1
     # Positional encoding: "learned" (baseline wpe table) or "rope" (rotary, no parameters).
     pos_encoding: str = "rope"
