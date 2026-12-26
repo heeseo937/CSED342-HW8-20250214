@@ -26,6 +26,30 @@ def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     return x, y
 
 
+def rope_tables(head_dim, length, base=10000.0):
+    """RoPE: cos/sin tables of shape (length, head_dim).
+    Each pair of dimensions (i, i + head_dim/2) is rotated by angle
+    position * base^(-2i/head_dim), so low dimensions rotate fast and
+    high dimensions rotate slowly.
+    """
+    inv_freq = 1.0 / (base ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+    positions = torch.arange(length, dtype=torch.float32)
+    angles = torch.outer(positions, inv_freq)          # (length, head_dim/2)
+    angles = torch.cat([angles, angles], dim=-1)       # (length, head_dim)
+    return angles.cos(), angles.sin()
+
+
+def rotate_half(x):
+    """(x1, x2) -> (-x2, x1) on the two halves of the last dimension."""
+    x1, x2 = x.chunk(2, dim=-1)
+    return torch.cat([-x2, x1], dim=-1)
+
+
+def apply_rope(x, cos, sin):
+    """Rotate each 2D pair of x (B, H, T, D) by its position-dependent angle."""
+    return x * cos + rotate_half(x) * sin
+
+
 class CausalSelfAttention(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -43,6 +67,12 @@ class CausalSelfAttention(nn.Module):
             .view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
+        self.use_rope = config.pos_encoding == "rope"
+        if self.use_rope:
+            cos, sin = rope_tables(self.head_dim, config.block_size, config.rope_base)
+            # Fixed tables, not parameters; not saved in checkpoints.
+            self.register_buffer("rope_cos", cos, persistent=False)
+            self.register_buffer("rope_sin", sin, persistent=False)
 
     def forward(self, x):
         """Masked multi-head attention."""
@@ -53,8 +83,15 @@ class CausalSelfAttention(nn.Module):
                    .transpose(1, 2) for a in (q, k, v)]
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
-        # Copy your implementation of 2a from model.py or implement an alternative.
-        raise NotImplementedError("Implement attention for Problem 3")
+        if self.use_rope:
+            # Rotate Q and K (not V) by position, so q_i . k_j depends on i - j.
+            cos, sin = self.rope_cos[:length], self.rope_sin[:length]
+            q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        scores = scores.masked_fill(~mask, float("-inf"))
+        weights = F.softmax(scores, dim=-1)
+        weights = self.attn_dropout(weights)
+        out = weights @ v
         out = out.transpose(1, 2).reshape(batch_size, length, embedding_size)
         return self.resid_dropout(self.c_proj(out))
 
@@ -81,8 +118,10 @@ class Block(nn.Module):
 
     def forward(self, x):
         """Transformer block."""
-        # Copy your implementation of 2b from model.py or implement an alternative.
-        raise NotImplementedError("Implement Transformer block for Problem 3")
+        # Same Post-LN Add & Norm as the baseline, so only the positional encoding changes.
+        x = self.ln_1(x + self.attn(x))
+        x = self.ln_2(x + self.mlp(x))
+        return x
 
 
 class GPT(nn.Module):
@@ -90,7 +129,8 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        # RoPE puts position into attention, so the learned position table is dropped.
+        self.wpe = nn.Embedding(config.block_size, config.n_embd) if config.pos_encoding == "learned" else None
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         # Unembedding: map each embedding to scores for the vocabulary.
@@ -113,11 +153,14 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
-        token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        # Copy your implementation of 2c from model.py or implement an alternative.
-        raise NotImplementedError("Implement GPT forward for Problem 3")
+        x = self.wte(idx)
+        if self.wpe is not None:
+            positions = torch.arange(idx.shape[1], device=idx.device)
+            x = x + self.wpe(positions)
+        x = self.drop(x)
+        for block in self.blocks:
+            x = block(x)
+        return self.lm_head(x)
 
     def num_parameters(self):
         return sum(parameter.numel() for parameter in self.parameters())
@@ -130,8 +173,7 @@ def causal_lm_loss(logits, targets):
     """Cross-entropy loss for predicting the next token."""
     scores = logits.reshape(-1, logits.shape[-1])
     correct_tokens = targets.reshape(-1)
-    # Copy your implementation of 2d from model.py or implement an alternative.
-    raise NotImplementedError("Implement next-token loss for Problem 3")
+    return F.cross_entropy(scores, correct_tokens)
 
 
 def train_step(model, optimizer, x, y, grad_clip=1.0):
@@ -168,8 +210,9 @@ def generate(model, idx, max_new_tokens, temperature=0.0, top_k=None, generator=
     try:
         for _ in range(max_new_tokens):
             context = idx[:, -model.config.block_size:]
-            # Copy your implementation of 2e from model.py or implement an alternative.
-            raise NotImplementedError("Implement text generation for Problem 3")
+            logits = model(context)
+            next_token = select_next_token(logits[:, -1, :], temperature, top_k, generator)
+            idx = torch.cat([idx, next_token], dim=1)
         return idx
     finally:
         model.train(was_training)

@@ -10,3 +10,14 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
+    # Positional encoding: "learned" (baseline wpe table) or "rope" (rotary, no parameters).
+    pos_encoding: str = "rope"
+    rope_base: float = 10000.0
+
+    def __post_init__(self):
+        if self.pos_encoding not in ("learned", "rope"):
+            raise ValueError('pos_encoding must be "learned" or "rope".')
+        if self.n_embd % self.n_head:
+            raise ValueError("n_embd must be divisible by n_head.")
+        if self.pos_encoding == "rope" and (self.n_embd // self.n_head) % 2:
+            raise ValueError("RoPE needs an even head size (n_embd / n_head).")
