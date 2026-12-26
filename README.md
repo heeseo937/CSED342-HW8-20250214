@@ -149,6 +149,16 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 | RoPE instead of learned positional embeddings (6 × 256) | 6.96 | 4,869,632 |
 | RoPE + saved parameters spent on depth (7 × 240) | 7.06 | 4,983,120 |
 
+Both experiments use the same training settings as the baseline (`configs/small.json`, seed 2026) on one NVIDIA TITAN RTX. Only the model changes. `model_refined_config.py` is set to the best setting (RoPE, 6 × 256). For the 7 × 240 run, set `n_layer = 7` and `n_embd = 240` first. Each checkpoint stores its own model settings, so `evaluate.py` rebuilds the right model either way.
+
+```bash
+python train.py --module model_refined --out runs/rope --device auto
+python evaluate.py --module model_refined --checkpoint runs/rope/best.pt --split val
+# after setting n_layer = 7, n_embd = 240 in model_refined_config.py
+python train.py --module model_refined --out runs/rope_7x240 --device auto
+python evaluate.py --module model_refined --checkpoint runs/rope_7x240/best.pt --split val
+```
+
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
 **Evaluation:** Up to 20 additional points will be awarded based on a qualitative assessment of your work, considering the improvement in validation PPL, the variety and depth of the methods attempted, the quality of implementation, and the explanation and analysis of results. A lower PPL alone does not guarantee full credit. Meaningful attempts that do not improve PPL will also be considered.
