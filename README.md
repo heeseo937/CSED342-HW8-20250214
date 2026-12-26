@@ -146,7 +146,7 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
 | Baseline (Problem 2) | 8.21 | 4,902,400 |
-| Your experiment | [TODO] | [TODO] |
+| RoPE instead of learned positional embeddings (6 × 256) | 6.96 | 4,869,632 |
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
