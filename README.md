@@ -16,7 +16,19 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.21 | 8.06 | 4,902,400 |
+
+Trained with the default settings (batch size 16, 5,000 steps, seed 2026) on one NVIDIA TITAN RTX (PyTorch 2.6.0, CUDA 11.8). The best validation checkpoint is from step 5,000.
+
+### Reproduction
+
+```bash
+python -m unittest discover -s tests -v
+python train.py --out runs/baseline --device auto
+python evaluate.py --checkpoint runs/baseline/best.pt --split val
+python evaluate.py --checkpoint runs/baseline/best.pt --split test
+python sample.py --checkpoint runs/baseline/best.pt --prompt "Once upon a time"
+```
 
 **Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
 
@@ -133,7 +145,7 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.21 | 4,902,400 |
 | Your experiment | [TODO] | [TODO] |
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
